@@ -21,6 +21,6 @@ public class CustomUserDetails extends User {
 
     // 계정 상태가 ACTIVE인지 확인하는 메서드
     public boolean isActive() {
-        return this.status == Member.Status.ACTIVE; // ✅ ACTIVE 상태인지 확인하는 메서드
+        return this.status == Member.Status.ACTIVE;
     }
 }

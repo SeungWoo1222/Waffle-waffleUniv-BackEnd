@@ -35,7 +35,7 @@ public class CustomUserDetailsService implements UserDetailsService {
             throw new UsernameNotFoundException("해당 계정은 활성화되지 않았습니다.");
         }
 
-        return createUserDetails(member); // Spring Security의 UserDetails 객체 생성
+        return createUserDetails(member);
     }
 
     // Member 엔티티를 Spring Security의 UserDetails 객체로 변환

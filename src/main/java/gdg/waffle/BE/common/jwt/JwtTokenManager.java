@@ -120,7 +120,7 @@ public class JwtTokenManager {
         }
 
         // Refresh Token 자체가 유효한지 확인
-        return validateToken(refreshToken, true);
+        return validateToken(refreshToken);
     }
 
     // 로그아웃 시 Refresh Token 삭제 (Redis에서 제거)
@@ -141,7 +141,7 @@ public class JwtTokenManager {
     }
 
     // JWT 토큰이 유효한지 검증
-    public boolean validateToken(String token, boolean isRefreshToken) {
+    public boolean validateToken(String token) {
         try {
             Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token);
             return true;

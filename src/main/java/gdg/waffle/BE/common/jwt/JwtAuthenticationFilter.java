@@ -30,7 +30,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = jwtTokenManager.getTokenFromCookie(request, "accessToken");
 
         // 토큰이 존재하고 유효한지 검증
-        if (token != null && jwtTokenManager.validateToken(token, false)) { // ✅ Access Token 검증
+        if (token != null && jwtTokenManager.validateToken(token)) { // ✅ Access Token 검증
             try {
                 String username = jwtTokenManager.getUsername(token); // 토큰에서 사용자명 추출
 

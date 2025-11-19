@@ -148,7 +148,7 @@ public class MemberServiceImpl implements MemberService {
     public void getCurrentUser(HttpServletRequest request) {
         String accessToken = jwtTokenManager.getTokenFromCookie(request, "accessToken");
 
-        if (accessToken == null || !jwtTokenManager.validateToken(accessToken, false)) {
+        if (accessToken == null || !jwtTokenManager.validateToken(accessToken)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
         }
     }

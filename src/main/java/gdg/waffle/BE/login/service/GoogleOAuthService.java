@@ -83,14 +83,12 @@ public class GoogleOAuthService {
                     .build());
         });
 
-        // 기존 회원이라면 이름과 마지막 접속 날짜 업데이트
-        if (!member.getNickName().equals(name)) {
+        // 마지막 접속 날짜 업데이트
             member = member.toBuilder()
                     .name(name)
                     .lastLoginAt(LocalDateTime.now())
                     .build();
             memberRepository.save(member);
-        }
 
         // JWT 발급
         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(email, null, List.of());
