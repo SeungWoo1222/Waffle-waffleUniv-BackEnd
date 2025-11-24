@@ -23,6 +23,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -40,49 +41,60 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
+                // CORS
                 .cors(cors -> cors.configurationSource(corsConfigurationSource())) // CORS 설정 추가
-                .httpBasic().disable()// 기본 인증 비활성화 (JWT 사용)
-                .csrf().disable()// CSRF 보안 비활성화 (REST API)
-                // JWT를 사용하기 때문에 세션을 사용하지 않음
-                .sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS) // 세션 사용 안함 (JWT 사용)
-                .and()
-                .authorizeHttpRequests()
 
-                // 인증 없이 접근 가능한 경로 (permitAll)
-                .requestMatchers(
-                        "/members/sign-up", "/members/sign-in", "/members/check-id", "/members/check-nick", "/members/home", "/members/login",
-                        "/auth/google", "/auth/google/callback",
-                        "mailSend", "mailauthCheck",
-                        "/swagger-ui/**", "/v3/api-docs/**", "/webjars/**", "/custom-api-docs/**", "/resources/**"
-                ).permitAll()
+                // 기본 HTTP Basic 인증 비활성화
+                .httpBasic().disable()
 
-                // 로그인한 사용자만 접근 가능 (authenticated)
-                .requestMatchers(
-                        "/members/me", "/members/logout", "/게시판 CRUD API"
-                ).authenticated()
+                // CSRF 활성화 + 쿠키 기반 cSRF 토큰 사용
+                .csrf(csrf -> csrf
+                        // CSRF 활성화 + 쿠키 기반 토큰 저장소 사용
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        // 만약 특정 엔드포인트는 CSRF 제외하고 싶으면 여기에 ignoring 추가
+                        // .ignoringRequestMatchers("/auth/google/**", "/members/sign-in", "/members/sign-up")
+                )
 
-                // 특정 조건 (status가 ACTIVE) 만족하는 사용자만 접근 가능
-                .requestMatchers(HttpMethod.POST, "/게시판 CRUD API")
-                .access((authentication, request) -> {
-                    Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-                    if (principal instanceof CustomUserDetails userDetails) {
-                        return new AuthorizationDecision(userDetails.getStatus().equals(Status.ACTIVE));
-                    }
-                    return new AuthorizationDecision(false);
-                })
+                // 세션을 쓰지 않고 JWT만 사용
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
 
-                // 관리자 전용 API
-                .requestMatchers("/게시판 CRUD API").hasRole("ADMIN")
+                // 인가 설정
+                .authorizeHttpRequests(auth -> auth
 
-                // JWT 토큰 검증이 반드시 필요한 API
-                .requestMatchers("/게시판 CRUD API").authenticated()
+                        // 인증 없이 접근 가능한 경로
+                        .requestMatchers(
+                                "/members/sign-up", "/members/sign-in", "/members/check-id", "/members/check-nick",
+                                "/members/home", "/members/login",
+                                "/auth/google", "/auth/google/callback",
+                                "mailSend", "mailauthCheck",
+                                "/swagger-ui/**", "/v3/api-docs/**", "/webjars/**", "/custom-api-docs/**", "/resources/**"
+                        ).permitAll()
 
-                // 그 외 모든 요청은 차단
-                .anyRequest().denyAll()
+                        // 로그인한 사용자만 접근 가능
+                        .requestMatchers(
+                                "/members/me", "/members/logout", "/게시판 CRUD API"
+                        ).authenticated()
 
-                .and()
+                        // 상태 ACTIVE인 유저만 POST 가능 (기존 로직 그대로)
+                        .requestMatchers(HttpMethod.POST, "/게시판 CRUD API")
+                        .access((authentication, request) -> {
+                            Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+                            if (principal instanceof CustomUserDetails userDetails) {
+                                return new AuthorizationDecision(userDetails.getStatus().equals(Status.ACTIVE));
+                            }
+                            return new AuthorizationDecision(false);
+                        })
 
-                // 인증 실패 시 401 반환
+                        // 관리자 전용 API
+                        .requestMatchers("/게시판 CRUD API").hasRole("ADMIN")
+
+                        // 이 외 모든 요청은 차단
+                        .anyRequest().denyAll()
+                )
+
+                // 인증/인가 예외 처리
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
                         .accessDeniedHandler((request, response, accessDeniedException) -> {
