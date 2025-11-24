@@ -107,7 +107,11 @@ public class JwtTokenManager {
 
     // Refresh Token을 Redis에 저장
     public void storeRefreshToken(String username, String refreshToken) {
-        redisTemplate.opsForValue().set(REFRESH_TOKEN_PREFIX + username, refreshToken, REFRESH_TOKEN_EXPIRATION, TimeUnit.MILLISECONDS);
+        redisTemplate.opsForValue().set(
+                REFRESH_TOKEN_PREFIX + username,
+                refreshToken,
+                REFRESH_TOKEN_EXPIRATION,
+                TimeUnit.MILLISECONDS);
     }
 
     // Redis에서 Refresh Token 검증
@@ -143,12 +147,19 @@ public class JwtTokenManager {
     // JWT 토큰이 유효한지 검증
     public boolean validateToken(String token) {
         try {
-            Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token);
+            Jwts.parserBuilder()
+                    .setSigningKey(key)
+                    .build()
+                    .parseClaimsJws(token);
             return true;
+        } catch (ExpiredJwtException e) {
+            log.info("JWT 만료: {}", e.getMessage());
+        } catch (JwtException e) { // SignatureException 등 포함
+            log.warn("JWT 서명/형식 오류: {}", e.getMessage());
         } catch (Exception e) {
-            log.error("Invalid JWT Token: {}", e.getMessage());
-            return false;
+            log.error("JWT 검증 중 예상치 못한 예외", e);
         }
+        return false;
     }
 
     // JWT에서 사용자명 추출
