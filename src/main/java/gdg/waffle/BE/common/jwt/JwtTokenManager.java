@@ -1,5 +1,7 @@
 package gdg.waffle.BE.common.jwt;
 
+import gdg.waffle.BE.common.exception.BusinessException;
+import gdg.waffle.BE.common.exception.ErrorCode;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Component;
 import java.security.Key;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -27,7 +30,7 @@ public class JwtTokenManager {
     private final StringRedisTemplate redisTemplate;
 
     // 전역변수 - Access Token과 Refresh Token의 만료 시간 설정
-    private static final long ACCESS_TOKEN_EXPIRATION = 3600000; // 1시간
+    private static final long ACCESS_TOKEN_EXPIRATION = 1800000; // 30분
     private static final long REFRESH_TOKEN_EXPIRATION = 86400000; // 24시간
     private static final String REFRESH_TOKEN_PREFIX = "refreshToken:";
 
@@ -57,43 +60,16 @@ public class JwtTokenManager {
         log.info("RefreshToken 발급 성공: {}", tokens.get("refreshToken"));
     }
 
-    // ✅ Refresh Token 기반으로 Access Token 재발급
-//    public void refreshAccessToken(HttpServletRequest request, HttpServletResponse response) {
-//        String refreshToken = getTokenFromCookie(request, "refreshToken");
-//
-//        if (refreshToken == null) {
-//            throw new RuntimeException("Refresh Token이 존재하지 않습니다.");
-//        }
-//
-//        String username = getUsername(refreshToken);
-//
-//        // ✅ Redis + JWT 자체 검증
-//        if (!validateRefreshToken(username, refreshToken)) {
-//            throw new RuntimeException("유효하지 않은 Refresh Token");
-//        }
-//
-//        // ✅ 새 Access Token & Refresh Token 생성
-//        Map<String, String> newTokens = generateTokens(username);
-//
-//        // ✅ Redis에 새로운 Refresh Token 저장
-//        storeRefreshToken(username, newTokens.get("refreshToken"));
-//
-//        log.info("새로운 AccessToken 발급: {}", newTokens.get("accessToken"));
-//        log.info("새로운 RefreshToken 발급: {}", newTokens.get("refreshToken"));
-//
-//        setCookie(response, "accessToken", newTokens.get("accessToken"), (int) (ACCESS_TOKEN_EXPIRATION / 1000));
-//        setCookie(response, "refreshToken", newTokens.get("refreshToken"), (int) (REFRESH_TOKEN_EXPIRATION / 1000));
-//    }
 
     // AccessToken, RefreshToken 생성
     public Map<String, String> generateTokens(String username) {
-        long now = System.currentTimeMillis();
+            long now = System.currentTimeMillis();
 
-        Map<String, String> tokens = new HashMap<>();
-        tokens.put("accessToken", createToken(username, now, ACCESS_TOKEN_EXPIRATION));
-        tokens.put("refreshToken", createToken(username, now, REFRESH_TOKEN_EXPIRATION));
+            Map<String, String> tokens = new HashMap<>();
+            tokens.put("accessToken", createToken(username, now, ACCESS_TOKEN_EXPIRATION));
+            tokens.put("refreshToken", createToken(username, now, REFRESH_TOKEN_EXPIRATION));
 
-        return tokens;
+            return tokens;
     }
 
     // JWT 토큰 생성
@@ -124,7 +100,9 @@ public class JwtTokenManager {
         }
 
         // Refresh Token 자체가 유효한지 확인
-        return validateToken(refreshToken);
+        validateToken(refreshToken);
+
+        return true;
     }
 
     // 로그아웃 시 Refresh Token 삭제 (Redis에서 제거)
@@ -134,38 +112,50 @@ public class JwtTokenManager {
 
     // 쿠키에서 JWT 추출
     public String getTokenFromCookie(HttpServletRequest request, String tokenName) {
-        if (request.getCookies() != null) {
-            for (Cookie cookie : request.getCookies()) {
-                if (tokenName.equals(cookie.getName())) {
-                    return cookie.getValue();
-                }
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return null;
+        }
+
+        for (Cookie cookie : cookies) {
+            if (tokenName.equals(cookie.getName())) {
+                return cookie.getValue();
             }
         }
+
         return null;
     }
 
     // JWT 토큰이 유효한지 검증
-    public boolean validateToken(String token) {
+    public void validateToken(String token) {
         try {
             Jwts.parserBuilder()
                     .setSigningKey(key)
                     .build()
                     .parseClaimsJws(token);
-            return true;
         } catch (ExpiredJwtException e) {
-            log.info("JWT 만료: {}", e.getMessage());
-        } catch (JwtException e) { // SignatureException 등 포함
-            log.warn("JWT 서명/형식 오류: {}", e.getMessage());
-        } catch (Exception e) {
-            log.error("JWT 검증 중 예상치 못한 예외", e);
+            throw new BusinessException(ErrorCode.TOKEN_EXPIRED);
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
-        return false;
     }
 
     // JWT에서 사용자명 추출
     public String getUsername(String token) {
         return Jwts.parserBuilder().setSigningKey(key).build()
                 .parseClaimsJws(token).getBody().getSubject();
+    }
+
+    public String validateAndGetUsernameFromRefreshToken(String refreshToken) {
+        try {
+            String username = getUsername(refreshToken);
+            if (!validateRefreshToken(username, refreshToken)) {
+                throw new BusinessException(ErrorCode.TOKEN_INVALID);
+            }
+            return username;
+        } catch (JwtException e) {
+            throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
+        }
     }
 
     // HTTP-Only 쿠키 설정 메서드 (보안 강화)
@@ -176,5 +166,13 @@ public class JwtTokenManager {
         cookie.setPath("/");
         cookie.setMaxAge(maxAge);
         response.addCookie(cookie);
+    }
+
+    public long getAccessTokenExpirationMillis() {
+        return ACCESS_TOKEN_EXPIRATION;
+    }
+
+    public long getRefreshTokenExpirationMillis() {
+        return REFRESH_TOKEN_EXPIRATION;
     }
 }

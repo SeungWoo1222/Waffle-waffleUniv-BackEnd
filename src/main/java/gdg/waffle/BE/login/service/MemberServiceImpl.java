@@ -1,10 +1,13 @@
 package gdg.waffle.BE.login.service;
 
+import gdg.waffle.BE.common.exception.BusinessException;
+import gdg.waffle.BE.common.exception.ErrorCode;
 import gdg.waffle.BE.common.jwt.JwtTokenManager;
 import gdg.waffle.BE.login.domain.Member;
 import gdg.waffle.BE.login.domain.SignInDto;
 import gdg.waffle.BE.login.domain.SignUpDto;
 import gdg.waffle.BE.login.repository.MemberRepository;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -39,26 +42,21 @@ public class MemberServiceImpl implements MemberService {
 
         // 아이디로 회원 조회, 없으면 예외 발생
         Member member = memberRepository.findByLoginId(signInDto.getLoginId())
-                .orElseThrow(() -> new IllegalArgumentException("아이디 또는 비밀번호가 일치하지 않습니다."));
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
 
         // 비밀번호 검증
         if (!passwordEncoder.matches(signInDto.getPassword(), member.getPassword())) {
-            throw new IllegalArgumentException("아이디 또는 비밀번호가 일치하지 않습니다.");
+            throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
         }
+        // AuthenticationToken 생성
+        UsernamePasswordAuthenticationToken authenticationToken =
+                new UsernamePasswordAuthenticationToken(signInDto.getLoginId(), signInDto.getPassword());
 
-        try {
-            // AuthenticationToken 생성
-            UsernamePasswordAuthenticationToken authenticationToken =
-                    new UsernamePasswordAuthenticationToken(signInDto.getLoginId(), signInDto.getPassword());
+        // 인증 수행 (검증)
+        Authentication authentication = authenticationManager.authenticate(authenticationToken);
 
-            // 인증 수행 (검증)
-            Authentication authentication = authenticationManager.authenticate(authenticationToken);
-
-            // JWT 발급 후 쿠키에 저장
-            jwtTokenManager.generateTokenAndSetCookie(response, authentication);
-        } catch (Exception e) {
-            throw new RuntimeException("로그인에 실패하였습니다. 관리자에게 문의해주세요.");
-        }
+        // JWT 발급 후 쿠키에 저장
+        jwtTokenManager.generateTokenAndSetCookie(response, authentication);
     }
 
     // 일반유저 회원가입
@@ -68,17 +66,13 @@ public class MemberServiceImpl implements MemberService {
         // 아이디와 이메일 중복 확인
         if (memberRepository.existsByLoginId(signUpDto.getLoginId()) ||
                 memberRepository.findByEmail(signUpDto.getEmail()).isPresent()) {
-            throw new IllegalArgumentException("이미 사용 중인 ID 또는 이메일입니다.");
+            throw new BusinessException(ErrorCode.MEMBER_ALREADY_EXISTS);
         }
 
         // Password 암호화
         String encodedPassword = passwordEncoder.encode(signUpDto.getPassword());
 
-        try {
             memberRepository.save(signUpDto.toEntity(encodedPassword));
-        } catch (Exception e) {
-            throw new RuntimeException("회원 가입에 실패하였습니다. 관리자에게 문의해주세요.");
-        }
     }
 
     // 로그아웃 (Refresh Token 삭제 + 쿠키 삭제)
@@ -87,8 +81,8 @@ public class MemberServiceImpl implements MemberService {
         String refreshToken = jwtTokenManager.getTokenFromCookie(request, "refreshToken");
 
         if (refreshToken != null) {
-            String username = jwtTokenManager.getUsername(refreshToken);
-            jwtTokenManager.deleteRefreshToken(username); // ✅ Redis에서 Refresh Token 삭제
+            String username = jwtTokenManager.validateAndGetUsernameFromRefreshToken(refreshToken);
+            jwtTokenManager.deleteRefreshToken(username);
         }
 
         // 쿠키 삭제
@@ -102,15 +96,10 @@ public class MemberServiceImpl implements MemberService {
         String refreshToken = jwtTokenManager.getTokenFromCookie(request, "refreshToken");
 
         if (refreshToken == null) {
-            throw new RuntimeException("Refresh Token이 존재하지 않습니다.");
+            throw new BusinessException(ErrorCode.REFRESH_TOKEN_NULL);
         }
 
-        String username = jwtTokenManager.getUsername(refreshToken);
-
-        // Redis 및 JWT 자체 검증
-        if (!jwtTokenManager.validateRefreshToken(username, refreshToken)) {
-            throw new RuntimeException("유효하지 않은 Refresh Token");
-        }
+        String username = jwtTokenManager.validateAndGetUsernameFromRefreshToken(refreshToken);
 
         // 새 Access Token 및 Refresh Token 생성
         Map<String, String> newTokens = jwtTokenManager.generateTokens(username);
@@ -119,8 +108,19 @@ public class MemberServiceImpl implements MemberService {
         jwtTokenManager.storeRefreshToken(username, newTokens.get("refreshToken"));
 
         // 새 토큰을 쿠키에 저장
-        jwtTokenManager.setCookie(response, "accessToken", newTokens.get("accessToken"), 3600);
-        jwtTokenManager.setCookie(response, "refreshToken", newTokens.get("refreshToken"), 86400);
+        jwtTokenManager.setCookie(
+                response,
+                "accessToken",
+                newTokens.get("accessToken"),
+                (int) (jwtTokenManager.getAccessTokenExpirationMillis() / 1000) // 초 단위
+        );
+
+        jwtTokenManager.setCookie(
+                response,
+                "refreshToken",
+                newTokens.get("refreshToken"),
+                (int) (jwtTokenManager.getRefreshTokenExpirationMillis() / 1000) // 초 단위
+        );
     }
 
     // 아이디 중복 확인
@@ -147,9 +147,10 @@ public class MemberServiceImpl implements MemberService {
     // 로그인한 유저의 토큰이 유효한지 검사
     public void getCurrentUser(HttpServletRequest request) {
         String accessToken = jwtTokenManager.getTokenFromCookie(request, "accessToken");
-
-        if (accessToken == null || !jwtTokenManager.validateToken(accessToken)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
+        if (accessToken == null) {
+            throw new BusinessException(ErrorCode.TOKEN_INVALID); // 또는 TOKEN_MISSING
         }
+
+        jwtTokenManager.validateToken(accessToken);
     }
 }

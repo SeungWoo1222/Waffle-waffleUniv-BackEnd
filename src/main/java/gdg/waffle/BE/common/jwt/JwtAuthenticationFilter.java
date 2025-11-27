@@ -29,25 +29,66 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // 쿠키에서 Access Token 추출 (기존 Authorization 헤더 방식에서 변경)
         String token = jwtTokenManager.getTokenFromCookie(request, "accessToken");
 
-        // 토큰이 존재하고 유효한지 검증
-        if (token != null && jwtTokenManager.validateToken(token)) { // ✅ Access Token 검증
-            try {
-                String username = jwtTokenManager.getUsername(token); // 토큰에서 사용자명 추출
+        // 토큰이 유효한지 검증
+        jwtTokenManager.validateToken(token);
 
-                // 사용자 권한 설정 (기본값: ROLE_USER)
-                List<SimpleGrantedAuthority> authorities = Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"));
+        String username = jwtTokenManager.getUsername(token); // 토큰에서 사용자명 추출
 
-                // Spring Security 인증 정보 생성 및 컨텍스트에 저장
-                var authentication = new UsernamePasswordAuthenticationToken(username, null, authorities);
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+        // 사용자 권한 설정 (기본값: ROLE_USER)
+        List<SimpleGrantedAuthority> authorities = Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"));
 
-            } catch (Exception e) {
-                logger.error("JWT 검증 중 오류 발생 : ", e);
-            }
-        }
+        // Spring Security 인증 정보 생성 및 컨텍스트에 저장
+        var authentication = new UsernamePasswordAuthenticationToken(username, null, authorities);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+
 
         // ✅ 필터 체인 계속 진행
         filterChain.doFilter(request, response);
     }
 }
 
+//@Slf4j
+//public class JwtAuthenticationFilter extends OncePerRequestFilter {
+//
+//    private final JwtTokenManager jwtTokenManager;
+//
+//    public JwtAuthenticationFilter(JwtTokenManager jwtTokenManager) {
+//        this.jwtTokenManager = jwtTokenManager;
+//    }
+//
+//    @Override
+//    protected void doFilterInternal(HttpServletRequest request,
+//                                    HttpServletResponse response,
+//                                    FilterChain filterChain)
+//            throws ServletException, IOException {
+//
+//        String token = jwtTokenManager.getTokenFromCookie(request, "accessToken");
+//
+//        if (token != null) {
+//            try {
+//                // 1. 토큰 유효성 검증 (만료/위조 → BusinessException 던짐)
+//                jwtTokenManager.validateToken(token);
+//
+//                // 2. 유저명 추출
+//                String username = jwtTokenManager.getUsername(token);
+//
+//                // 3. 권한 설정 (지금은 기본 ROLE_USER)
+//                List<SimpleGrantedAuthority> authorities =
+//                        Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"));
+//
+//                var authentication =
+//                        new UsernamePasswordAuthenticationToken(username, null, authorities);
+//
+//                SecurityContextHolder.getContext().setAuthentication(authentication);
+//            } catch (BusinessException e) {
+//                // 토큰이 있었는데 잘못된 경우
+//                log.warn("Invalid JWT token: {}", e.getErrorCode(), e);
+//                SecurityContextHolder.clearContext();
+//                // 여기서 바로 401 응답을 내려도 되는데,
+//                // 지금은 "인증 없는 상태로 다음 필터"로 넘기도록 함
+//            }
+//        }
+//
+//        filterChain.doFilter(request, response);
+//    }
+//}

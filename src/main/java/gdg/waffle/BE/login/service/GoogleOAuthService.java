@@ -1,5 +1,7 @@
 package gdg.waffle.BE.login.service;
 
+import gdg.waffle.BE.common.exception.BusinessException;
+import gdg.waffle.BE.common.exception.ErrorCode;
 import gdg.waffle.BE.config.GoogleOAuthProperties;
 import gdg.waffle.BE.login.domain.Member;
 import gdg.waffle.BE.common.jwt.JwtTokenManager;
@@ -43,6 +45,7 @@ public class GoogleOAuthService {
 
     // Google OAuth 인증 코드 처리 후 JWT 발급
     public RedirectView authenticateWithGoogle(String authCode, HttpServletResponse response) {
+        try {
         // Google에서 액세스 토큰 요청
         String tokenUrl = "https://oauth2.googleapis.com/token";
         Map<String, String> requestBody = Map.of(
@@ -98,5 +101,11 @@ public class GoogleOAuthService {
         RedirectView redirectView = new RedirectView();
         redirectView.setUrl("http://localhost:8080/members/home");
         return redirectView;
+
+    } catch (Exception e) {
+        // RestClientException, NullPointerException 등 모두 여기서 잡힘
+        // 필요하면 RestClientException만 따로 분리해도 됨
+        throw new BusinessException(ErrorCode.OAUTH_LOGIN_FAILED);
+    }
     }
 }
