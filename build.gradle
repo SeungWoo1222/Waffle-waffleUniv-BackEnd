@@ -9,7 +9,7 @@ version = '0.0.1-SNAPSHOT'
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21) // Java 21 버전 사용
+        languageVersion = JavaLanguageVersion.of(17) // Java 17 버전 사용
     }
 }
 
@@ -50,7 +50,7 @@ dependencies {
     implementation 'com.google.firebase:firebase-admin:9.1.1'
 
     // Swagger API 문서 자동화
-    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.0.2'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0'
 
     // Redis (세션 관리, 캐싱)
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'

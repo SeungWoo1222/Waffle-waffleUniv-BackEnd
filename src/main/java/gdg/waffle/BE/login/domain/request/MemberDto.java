@@ -1,5 +1,6 @@
-package gdg.waffle.BE.login.domain;
+package gdg.waffle.BE.login.domain.request;
 
+import gdg.waffle.BE.login.domain.request.Member;
 import lombok.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -40,13 +41,4 @@ public class MemberDto {
     private LocalDateTime registrationDate; // 가입 날짜
 
     private LocalDateTime lastModified; // 마지막 수정 날짜
-
-    // 회원가입 후 이름, 닉네임, 가입일자만 포함된 DTO 반환
-    static public MemberDto toDtoForSignUp(Member member) {
-        return MemberDto.builder()
-                .name(member.getName())
-                .nickName(member.getNickName())
-                .registrationDate(member.getRegistrationDate())
-                .build();
-    }
 }

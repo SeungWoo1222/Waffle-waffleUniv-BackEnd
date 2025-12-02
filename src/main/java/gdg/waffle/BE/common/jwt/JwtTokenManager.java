@@ -126,6 +126,20 @@ public class JwtTokenManager {
         return null;
     }
 
+    // 토큰 파싱 + 클레임 추출
+    public Claims parseToken(String token) {
+        try {
+            return Jwts.parserBuilder()
+                    .setSigningKey(key)
+                    .build()
+                    .parseClaimsJws(token)
+                    .getBody();
+        } catch (JwtException | IllegalArgumentException e) {
+            // 만료, 위조, 형식오류 등
+            throw new BusinessException(ErrorCode.TOKEN_INVALID);
+        }
+    }
+
     // JWT 토큰이 유효한지 검증
     public void validateToken(String token) {
         try {

@@ -1,9 +1,8 @@
-package gdg.waffle.BE.login.domain;
+package gdg.waffle.BE.login.domain.request;
 
 import gdg.waffle.BE.login.validation.ValidationGroups;
 import jakarta.validation.GroupSequence;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;

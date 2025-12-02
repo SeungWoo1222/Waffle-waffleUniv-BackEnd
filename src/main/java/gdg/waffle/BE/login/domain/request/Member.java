@@ -1,4 +1,4 @@
-package gdg.waffle.BE.login.domain;
+package gdg.waffle.BE.login.domain.request;
 
 import jakarta.persistence.*;
 import lombok.*;

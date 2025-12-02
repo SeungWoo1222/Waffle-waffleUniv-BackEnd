@@ -1,4 +1,4 @@
-package gdg.waffle.BE.login.domain;
+package gdg.waffle.BE.login.domain.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotEmpty;

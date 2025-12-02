@@ -3,23 +3,23 @@ package gdg.waffle.BE.login.service;
 import gdg.waffle.BE.common.exception.BusinessException;
 import gdg.waffle.BE.common.exception.ErrorCode;
 import gdg.waffle.BE.common.jwt.JwtTokenManager;
-import gdg.waffle.BE.login.domain.Member;
-import gdg.waffle.BE.login.domain.SignInDto;
-import gdg.waffle.BE.login.domain.SignUpDto;
+import gdg.waffle.BE.login.domain.request.Member;
+import gdg.waffle.BE.login.domain.request.SignInDto;
+import gdg.waffle.BE.login.domain.request.SignUpDto;
+import gdg.waffle.BE.login.domain.response.MemberProfileRes;
 import gdg.waffle.BE.login.repository.MemberRepository;
-import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
@@ -38,7 +38,7 @@ public class MemberServiceImpl implements MemberService {
     // 로그인
     @Transactional
     @Override
-    public void signIn(SignInDto signInDto, HttpServletResponse response) {
+    public MemberProfileRes signIn(SignInDto signInDto, HttpServletResponse response) {
 
         // 아이디로 회원 조회, 없으면 예외 발생
         Member member = memberRepository.findByLoginId(signInDto.getLoginId())
@@ -57,6 +57,8 @@ public class MemberServiceImpl implements MemberService {
 
         // JWT 발급 후 쿠키에 저장
         jwtTokenManager.generateTokenAndSetCookie(response, authentication);
+
+        return MemberProfileRes.from(member);
     }
 
     // 일반유저 회원가입
@@ -78,12 +80,9 @@ public class MemberServiceImpl implements MemberService {
     // 로그아웃 (Refresh Token 삭제 + 쿠키 삭제)
     @Transactional
     public void logout(HttpServletRequest request, HttpServletResponse response) {
-        String refreshToken = jwtTokenManager.getTokenFromCookie(request, "refreshToken");
-
-        if (refreshToken != null) {
-            String username = jwtTokenManager.validateAndGetUsernameFromRefreshToken(refreshToken);
-            jwtTokenManager.deleteRefreshToken(username);
-        }
+        // RT 삭제
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        jwtTokenManager.deleteRefreshToken(username);
 
         // 쿠키 삭제
         jwtTokenManager.setCookie(response, "accessToken", null, 0);
@@ -145,12 +144,20 @@ public class MemberServiceImpl implements MemberService {
     }
 
     // 로그인한 유저의 토큰이 유효한지 검사
-    public void getCurrentUser(HttpServletRequest request) {
+    public MemberProfileRes getCurrentUser(HttpServletRequest request) {
         String accessToken = jwtTokenManager.getTokenFromCookie(request, "accessToken");
         if (accessToken == null) {
             throw new BusinessException(ErrorCode.TOKEN_INVALID); // 또는 TOKEN_MISSING
         }
 
+        Claims claims = jwtTokenManager.parseToken(accessToken);
+        Long memberId = Long.valueOf(claims.getSubject());
+
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(()-> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+
         jwtTokenManager.validateToken(accessToken);
+
+        return MemberProfileRes.from(member);
     }
 }

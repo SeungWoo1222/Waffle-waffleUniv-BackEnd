@@ -3,7 +3,7 @@ package gdg.waffle.BE.config;
 import gdg.waffle.BE.login.repository.MemberRepository;
 import gdg.waffle.BE.login.service.CustomUserDetails;
 import gdg.waffle.BE.login.service.CustomUserDetailsService;
-import gdg.waffle.BE.login.domain.Member.Status;
+import gdg.waffle.BE.login.domain.request.Member.Status;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -28,7 +28,6 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.cors.CorsConfigurationSource;
 
-import java.io.IOException;
 import java.util.List;
 
 @Configuration

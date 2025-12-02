@@ -3,7 +3,7 @@ package gdg.waffle.BE.login.service;
 import gdg.waffle.BE.common.exception.BusinessException;
 import gdg.waffle.BE.common.exception.ErrorCode;
 import gdg.waffle.BE.config.GoogleOAuthProperties;
-import gdg.waffle.BE.login.domain.Member;
+import gdg.waffle.BE.login.domain.request.Member;
 import gdg.waffle.BE.common.jwt.JwtTokenManager;
 import gdg.waffle.BE.login.repository.MemberRepository;
 import jakarta.servlet.http.HttpServletResponse;

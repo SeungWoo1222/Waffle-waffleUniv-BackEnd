@@ -1,6 +1,6 @@
 package gdg.waffle.BE.login.service;
 
-import gdg.waffle.BE.login.domain.Member;
+import gdg.waffle.BE.login.domain.request.Member;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.User;
