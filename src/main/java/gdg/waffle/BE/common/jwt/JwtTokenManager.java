@@ -3,22 +3,20 @@ package gdg.waffle.BE.common.jwt;
 import gdg.waffle.BE.common.exception.BusinessException;
 import gdg.waffle.BE.common.exception.ErrorCode;
 import io.jsonwebtoken.*;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.Resource;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
-import java.security.Key;
+import java.security.PrivateKey;
+import java.security.PublicKey;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -26,8 +24,11 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 @Component
 public class JwtTokenManager {
-    private final Key key;
-    private final StringRedisTemplate redisTemplate;
+    private final Resource privateKeyPath;
+    private final Resource publicKeyPath;
+
+    private PrivateKey privateKey;
+    private PublicKey publicKey;    private final StringRedisTemplate redisTemplate;
 
     // 전역변수 - Access Token과 Refresh Token의 만료 시간 설정
     private static final long ACCESS_TOKEN_EXPIRATION = 1800000; // 30분
@@ -37,30 +38,23 @@ public class JwtTokenManager {
 
 
     // application.yml에서 JWT 비밀키를 가져와 Key 객체로 변환
-    public JwtTokenManager(@Value("${jwt.secret}") String secretKey, StringRedisTemplate redisTemplate) {
-        byte[] keyBytes = Decoders.BASE64.decode(secretKey);
-        this.key = Keys.hmacShaKeyFor(keyBytes);
+    public JwtTokenManager(@Value("${jwt.rsa.private-key-path}") Resource privateKeyPath,
+                           @Value("${jwt.rsa.public-key-path}") Resource publicKeyPath,
+                           StringRedisTemplate redisTemplate) {
+        this.privateKeyPath = privateKeyPath;
+        this.publicKeyPath = publicKeyPath;
         this.redisTemplate = redisTemplate;
     }
 
-    // JWT 발급 & HTTP-Only 쿠키 저장 (AccessToken + RefreshToken)
-//    public void generateTokenAndSetCookie(HttpServletResponse response, Authentication authentication) {
-//        Long userId = authentication.getPrincipal().getJwt.getUserId();
-//
-//        // Access Token & Refresh Token 생성
-//        Map<String, String> tokens = generateTokens(userId);
-//        log.info("tokens 생성 : {}", tokens);
-//
-//        // Refresh Token을 Redis에 저장
-//        storeRefreshToken(userId, tokens.get("refreshToken"));
-//
-//        // HTTP-Only 쿠키 설정 (보안 강화)
-//        setCookie(response, "accessToken", tokens.get("accessToken"), (int) (ACCESS_TOKEN_EXPIRATION / 1000));
-//        setCookie(response, "refreshToken", tokens.get("refreshToken"), (int) (REFRESH_TOKEN_EXPIRATION / 1000));
-//
-//        log.info("AccessToken 발급 성공: {}", tokens.get("accessToken"));
-//        log.info("RefreshToken 발급 성공: {}", tokens.get("refreshToken"));
-//    }
+    @PostConstruct
+    void init() {
+        try {
+            this.privateKey = PemUtils.readPrivateKey(privateKeyPath);
+            this.publicKey = PemUtils.readPublicKey(publicKeyPath);
+        } catch (Exception e) {
+            throw new IllegalStateException("RSA key load failed", e);
+        }
+    }
 
     public void generateTokenAndSetCookie(HttpServletResponse response, Long mId, String role) {
         String memberId = String.valueOf(mId);
@@ -89,7 +83,7 @@ public class JwtTokenManager {
                 .claim("role", role)
                 .setIssuedAt(new Date(now))   // 발급 일자
                 .setExpiration(new Date(now + expirationTime))   // 만료 일자
-                .signWith(key, SignatureAlgorithm.HS256)   // 서명
+                .signWith(privateKey, SignatureAlgorithm.RS256) // ✅ RS256 (개인키)
                 .compact();
     }
 
@@ -142,7 +136,7 @@ public class JwtTokenManager {
     public Claims parseToken(String token) {
         try {
             return Jwts.parserBuilder()
-                    .setSigningKey(key)
+                    .setSigningKey(publicKey)
                     .build()
                     .parseClaimsJws(token)
                     .getBody();
@@ -156,7 +150,7 @@ public class JwtTokenManager {
     public void validateToken(String token) {
         try {
             Jwts.parserBuilder()
-                    .setSigningKey(key)
+                    .setSigningKey(publicKey)
                     .build()
                     .parseClaimsJws(token);
         } catch (ExpiredJwtException e) {

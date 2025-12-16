@@ -10,8 +10,8 @@ build/
 application.yml
 application-docker.yml
 docker-compose.yml
-private_key.pem
-public_key.pem
+src/main/resources/keys/private_key.pem
+src/main/resources/keys/public_key.pem
 
 ### STS ###
 .apt_generated
