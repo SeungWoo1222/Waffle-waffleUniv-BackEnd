@@ -1,6 +1,6 @@
 package gdg.waffle.BE.login.repository;
 
-import gdg.waffle.BE.login.domain.request.Member;
+import gdg.waffle.BE.login.domain.Member;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
@@ -12,7 +12,6 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     // 이메일을 기반으로 유저 정보 조회 (Optional로 반환)
     Optional<Member> findByEmail(String email);
-
     // 아이디 중복 확인
     boolean existsByLoginId(String loginId);
 

@@ -13,6 +13,10 @@ spring:
     hibernate:
       ddl-auto: update
   jwt:
+    rsa:
+      private-key-path: classpath:keys/private_key.pem
+      public-key-path: classpath:keys/public_key.pem
+
     secret: 64461f01e1af406da538b9c48d801ce59142452199ff112fb5404c8e7e98e3ff
   redis:
     host: localhost

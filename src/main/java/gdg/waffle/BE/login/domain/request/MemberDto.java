@@ -1,6 +1,5 @@
 package gdg.waffle.BE.login.domain.request;
 
-import gdg.waffle.BE.login.domain.request.Member;
 import lombok.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;

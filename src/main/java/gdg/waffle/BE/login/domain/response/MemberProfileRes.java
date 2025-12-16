@@ -1,6 +1,6 @@
 package gdg.waffle.BE.login.domain.response;
 
-import gdg.waffle.BE.login.domain.request.Member;
+import gdg.waffle.BE.login.domain.Member;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;

@@ -1,6 +1,6 @@
 package gdg.waffle.BE.login.service;
 
-import gdg.waffle.BE.login.domain.request.Member;
+import gdg.waffle.BE.login.domain.Member;
 import gdg.waffle.BE.login.repository.MemberRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Primary;
@@ -31,11 +31,8 @@ public class CustomUserDetailsService implements UserDetailsService {
             throw new UsernameNotFoundException("해당 계정은 활성화되지 않았습니다.");
         }
 
-        return createUserDetails(member);
-    }
-
-    // Member 엔티티를 Spring Security의 UserDetails 객체로 변환
-    private UserDetails createUserDetails(Member member) {
-        return new CustomUserDetails(member, List.of(new SimpleGrantedAuthority("ROLE_" + member.getRole())));
-    }
+        return new CustomUserDetails(
+                member,
+                List.of(new SimpleGrantedAuthority("ROLE_" + member.getRole().name()))
+        );    }
 }

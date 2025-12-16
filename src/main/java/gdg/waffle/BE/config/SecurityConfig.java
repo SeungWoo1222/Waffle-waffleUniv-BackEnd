@@ -1,9 +1,11 @@
 package gdg.waffle.BE.config;
 
+import gdg.waffle.BE.common.jwt.JwtAuthenticationFilter;
+import gdg.waffle.BE.common.jwt.JwtTokenManager;
 import gdg.waffle.BE.login.repository.MemberRepository;
 import gdg.waffle.BE.login.service.CustomUserDetails;
 import gdg.waffle.BE.login.service.CustomUserDetailsService;
-import gdg.waffle.BE.login.domain.request.Member.Status;
+import gdg.waffle.BE.login.domain.Member.Status;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -21,8 +23,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -35,6 +39,7 @@ import java.util.List;
 @RequiredArgsConstructor
 // Spring Security 설정을 담당하는 클래스
 public class SecurityConfig {
+    private final JwtTokenManager jwtTokenManager;
 
     // HTTP 요청에 대한 보안 필터 체인 설정
     @Bean
@@ -51,13 +56,16 @@ public class SecurityConfig {
                         // CSRF 활성화 + 쿠키 기반 토큰 저장소 사용
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         // 만약 특정 엔드포인트는 CSRF 제외하고 싶으면 여기에 ignoring 추가
-                        // .ignoringRequestMatchers("/auth/google/**", "/members/sign-in", "/members/sign-up")
+                         .ignoringRequestMatchers("/auth/google/**", "/members/sign-in", "/members/sign-up")
                 )
 
                 // 세션을 쓰지 않고 JWT만 사용
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
+
+                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenManager),
+                        UsernamePasswordAuthenticationFilter.class)
 
                 // 인가 설정
                 .authorizeHttpRequests(auth -> auth
@@ -77,14 +85,14 @@ public class SecurityConfig {
                         ).authenticated()
 
                         // 상태 ACTIVE인 유저만 POST 가능 (기존 로직 그대로)
-                        .requestMatchers(HttpMethod.POST, "/게시판 CRUD API")
-                        .access((authentication, request) -> {
-                            Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-                            if (principal instanceof CustomUserDetails userDetails) {
-                                return new AuthorizationDecision(userDetails.getStatus().equals(Status.ACTIVE));
-                            }
-                            return new AuthorizationDecision(false);
-                        })
+//                        .requestMatchers(HttpMethod.POST, "/게시판 CRUD API")
+//                        .access((authentication, request) -> {
+//                            Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+//                            if (principal instanceof CustomUserDetails userDetails) {
+//                                return new AuthorizationDecision(userDetails.getStatus().equals(Status.ACTIVE));
+//                            }
+//                            return new AuthorizationDecision(false);
+//                        })
 
                         // 관리자 전용 API
                         .requestMatchers("/게시판 CRUD API").hasRole("ADMIN")
@@ -96,10 +104,7 @@ public class SecurityConfig {
                 // 인증/인가 예외 처리
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
-                        .accessDeniedHandler((request, response, accessDeniedException) -> {
-                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                            response.getWriter().write("권한이 없습니다.");
-                        })
+                        .accessDeniedHandler(accessDeniedHandler())
                 )
                 .build();
     }
@@ -118,6 +123,21 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
+    }
+
+    @Bean
+    public AccessDeniedHandler accessDeniedHandler() {
+        return (request, response, ex) -> {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType("application/json;charset=UTF-8");
+
+            String msg = "권한이 없습니다.";
+            if ("BLOCKED_ACCOUNT".equals(ex.getMessage())) {
+                msg = "차단된 계정입니다.";
+            }
+
+            response.getWriter().write("{\"code\":\"ACCESS_DENIED\",\"message\":\"" + msg + "\"}");
+        };
     }
 
     // 비밀번호 암호화를 위한 BCryptPasswordEncoder 빈 설정

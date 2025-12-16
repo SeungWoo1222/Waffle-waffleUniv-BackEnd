@@ -1,4 +1,4 @@
-package gdg.waffle.BE.login.domain.request;
+package gdg.waffle.BE.login.domain;
 
 import jakarta.persistence.*;
 import lombok.*;
@@ -16,13 +16,13 @@ import java.util.List;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder(toBuilder = true)
-@EqualsAndHashCode(of = "id")
+@EqualsAndHashCode(of = "memberId")
 // 회원 정보를 저장하는 엔티티 클래스 (Spring Security의 UserDetails 구현)
 public class Member implements UserDetails {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY) // 기본 키 자동 증가
     @Column(name = "member_id", updatable = false, unique = true, nullable = false)
-    private Long id; // 회원 고유 ID
+    private Long memberId; // 회원 고유 ID
 
     @Column(unique = true, nullable = true, length = 50)
     private String uid; // 소셜 로그인 유저를 구별하기 위한 고유 ID

@@ -1,5 +1,6 @@
 package gdg.waffle.BE.login.domain.request;
 
+import gdg.waffle.BE.login.domain.Member;
 import gdg.waffle.BE.login.validation.ValidationGroups;
 import jakarta.validation.GroupSequence;
 import jakarta.validation.constraints.Email;

@@ -3,7 +3,7 @@ package gdg.waffle.BE.login.service;
 import gdg.waffle.BE.common.exception.BusinessException;
 import gdg.waffle.BE.common.exception.ErrorCode;
 import gdg.waffle.BE.common.jwt.JwtTokenManager;
-import gdg.waffle.BE.login.domain.request.Member;
+import gdg.waffle.BE.login.domain.Member;
 import gdg.waffle.BE.login.domain.request.SignInDto;
 import gdg.waffle.BE.login.domain.request.SignUpDto;
 import gdg.waffle.BE.login.domain.response.MemberProfileRes;
@@ -40,23 +40,21 @@ public class MemberServiceImpl implements MemberService {
     @Override
     public MemberProfileRes signIn(SignInDto signInDto, HttpServletResponse response) {
 
-        // 아이디로 회원 조회, 없으면 예외 발생
-        Member member = memberRepository.findByLoginId(signInDto.getLoginId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
-
-        // 비밀번호 검증
-        if (!passwordEncoder.matches(signInDto.getPassword(), member.getPassword())) {
-            throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
-        }
-        // AuthenticationToken 생성
-        UsernamePasswordAuthenticationToken authenticationToken =
-                new UsernamePasswordAuthenticationToken(signInDto.getLoginId(), signInDto.getPassword());
-
         // 인증 수행 (검증)
-        Authentication authentication = authenticationManager.authenticate(authenticationToken);
+        Authentication auth = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                        signInDto.getLoginId(), signInDto.getPassword())
+        );
+
+        CustomUserDetails principal = (CustomUserDetails) auth.getPrincipal();
+        Long memberId = principal.getMemberId();
+        String role = principal.getRole().name();
 
         // JWT 발급 후 쿠키에 저장
-        jwtTokenManager.generateTokenAndSetCookie(response, authentication);
+        jwtTokenManager.generateTokenAndSetCookie(response, memberId, role);
+
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
 
         return MemberProfileRes.from(member);
     }
@@ -74,15 +72,15 @@ public class MemberServiceImpl implements MemberService {
         // Password 암호화
         String encodedPassword = passwordEncoder.encode(signUpDto.getPassword());
 
-            memberRepository.save(signUpDto.toEntity(encodedPassword));
+        memberRepository.save(signUpDto.toEntity(encodedPassword));
     }
 
     // 로그아웃 (Refresh Token 삭제 + 쿠키 삭제)
     @Transactional
     public void logout(HttpServletRequest request, HttpServletResponse response) {
         // RT 삭제
-        String username = SecurityContextHolder.getContext().getAuthentication().getName();
-        jwtTokenManager.deleteRefreshToken(username);
+        String memberId = SecurityContextHolder.getContext().getAuthentication().getName();
+        jwtTokenManager.deleteRefreshToken(memberId);
 
         // 쿠키 삭제
         jwtTokenManager.setCookie(response, "accessToken", null, 0);
@@ -98,13 +96,14 @@ public class MemberServiceImpl implements MemberService {
             throw new BusinessException(ErrorCode.REFRESH_TOKEN_NULL);
         }
 
-        String username = jwtTokenManager.validateAndGetUsernameFromRefreshToken(refreshToken);
+        String memberId = jwtTokenManager.validateAndGetMemberIdFromRefreshToken(refreshToken);
+        String role = jwtTokenManager.getRole(refreshToken);
 
         // 새 Access Token 및 Refresh Token 생성
-        Map<String, String> newTokens = jwtTokenManager.generateTokens(username);
+        Map<String, String> newTokens = jwtTokenManager.generateTokens(memberId, role);
 
         // Redis에 새로운 Refresh Token 저장
-        jwtTokenManager.storeRefreshToken(username, newTokens.get("refreshToken"));
+        jwtTokenManager.storeRefreshToken(memberId, newTokens.get("refreshToken"));
 
         // 새 토큰을 쿠키에 저장
         jwtTokenManager.setCookie(
@@ -144,19 +143,16 @@ public class MemberServiceImpl implements MemberService {
     }
 
     // 로그인한 유저의 토큰이 유효한지 검사
-    public MemberProfileRes getCurrentUser(HttpServletRequest request) {
-        String accessToken = jwtTokenManager.getTokenFromCookie(request, "accessToken");
-        if (accessToken == null) {
-            throw new BusinessException(ErrorCode.TOKEN_INVALID); // 또는 TOKEN_MISSING
+    public MemberProfileRes getCurrentUser() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
 
-        Claims claims = jwtTokenManager.parseToken(accessToken);
-        Long memberId = Long.valueOf(claims.getSubject());
+        Long memberId = Long.valueOf(auth.getName()); // JWT 필터에서 memberId를 name으로 넣었음
 
         Member member = memberRepository.findById(memberId)
-                .orElseThrow(()-> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
-
-        jwtTokenManager.validateToken(accessToken);
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
 
         return MemberProfileRes.from(member);
     }

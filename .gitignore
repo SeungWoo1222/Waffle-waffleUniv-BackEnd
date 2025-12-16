@@ -8,6 +8,10 @@ build/
 .properties
 .yml
 application.yml
+application-docker.yml
+docker-compose.yml
+private_key.pem
+public_key.pem
 
 ### STS ###
 .apt_generated

@@ -72,7 +72,7 @@ public class MemberApiController implements MemberApiDocs {
     @Override
     @GetMapping("/me")
     public ResponseEntity<MemberProfileRes> getCurrentUser(HttpServletRequest request) {
-        return ResponseEntity.ok(memberService.getCurrentUser(request));
+        return ResponseEntity.ok(memberService.getCurrentUser());
     }
 
     // Refresh Token으로 Access Token 재발급
